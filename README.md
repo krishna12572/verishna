@@ -1,21 +1,17 @@
-# Verishna
+<a id="japanese"></a>
 
-Website: https://verishna.com
+<h1 align="center">Verishna（ヴェリシナ）</h1>
 
-## English
+<p align="center"><b>日本語</b> | <a href="#english">English</a></p>
 
-Landing page for **Verishna**, a small service that automatically copies order emails into a Google Sheet.
+<p align="center">
+  <b>メールで届いた注文を、自動でスプレッドシートへ。</b><br>
+  AIが下書き、人が確認。
+</p>
 
-- Reads order emails in Gmail and adds each item as one row in Google Sheets
-- Anything unclear (missing quantity, vague delivery date, changes or cancellations) is not guessed: it is marked **要確認 (needs review)** and the person in charge is notified
-- Runs inside the customer's own Google account; no external server
+<p align="center"><a href="https://verishna.com">verishna.com</a></p>
 
-This repository contains only the website (a single static `index.html`).
-The tool itself: https://github.com/krishna12572/order-email-to-sheets
-
-Contact: krishnapandeyofficial2026@gmail.com
-
-## 日本語
+## 概要
 
 **Verishna（ヴェリシナ）** の紹介ページです。メールで届いた注文を、自動でGoogleスプレッドシートに転記するサービスです。
 
@@ -27,3 +23,31 @@ Contact: krishnapandeyofficial2026@gmail.com
 ツール本体：https://github.com/krishna12572/order-email-to-sheets
 
 お問い合わせ：krishnapandeyofficial2026@gmail.com
+
+---
+
+<a id="english"></a>
+
+<h1 align="center">Verishna</h1>
+
+<p align="center"><a href="#japanese">日本語</a> | <b>English</b></p>
+
+<p align="center">
+  <b>Order emails, copied into your spreadsheet automatically.</b><br>
+  AI drafts, a person confirms.
+</p>
+
+<p align="center"><a href="https://verishna.com">verishna.com</a></p>
+
+## Overview
+
+Landing page for **Verishna**, a small service that automatically copies order emails into a Google Sheet.
+
+- Reads order emails in Gmail and adds each item as one row in Google Sheets
+- Anything unclear (missing quantity, vague delivery date, changes or cancellations) is not guessed: it is marked **要確認 (needs review)** and the person in charge is notified
+- Runs inside the customer's own Google account; no external server
+
+This repository contains only the website (a single static `index.html`).
+The tool itself: https://github.com/krishna12572/order-email-to-sheets
+
+Contact: krishnapandeyofficial2026@gmail.com
