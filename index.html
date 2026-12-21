@@ -217,6 +217,11 @@
     .section .wrap { grid-template-columns: 1fr; gap: 16px; }
     .hero { padding-top: 40px; }
   }
+  @media (max-width: 480px) {
+    table.plain { font-size: 14px; }
+    .plain th, .plain td { padding: 8px; }
+    .plain th.plan { min-width: 0; }
+  }
   @media (prefers-reduced-motion: reduce) {
     * { scroll-behavior: auto !important; }
   }
