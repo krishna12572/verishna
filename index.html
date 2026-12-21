@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoCheck｜受注メール自動転記（Gmail → スプレッドシート）</title>
+<meta name="description" content="Gmailに届く注文メールを読み取り、Googleスプレッドシートの受注台帳に自動で転記します。読み取れない項目は推測せず「要確認」として残します。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDGothic:wght@400;700&family=BIZ+UDPGothic:wght@400;700&family=BIZ+UDPMincho:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #F6F8F7;
+    --rule: #D3DEE6;
+    --rule-strong: #9FB4C6;
+    --ink: #1E3557;
+    --text: #1D2229;
+    --muted: #55606B;
+    --shu: #C23B2E;
+    --flag: #FFF3C4;
+    --ok: #1E7A46;
+    --sans: "BIZ UDPGothic", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    --serif: "BIZ UDPMincho", "Hiragino Mincho ProN", "Yu Mincho", serif;
+    --mono: "BIZ UDGothic", "BIZ UDPGothic", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 17px;
+    line-height: 1.85;
+    letter-spacing: 0.02em;
+  }
+  a { color: var(--ink); text-underline-offset: 3px; }
+  a:focus-visible, .button:focus-visible, summary:focus-visible {
+    outline: 3px solid var(--shu);
+    outline-offset: 3px;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+  /* header */
+  .site-header { border-bottom: 1px solid var(--rule); }
+  .site-header .wrap {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-top: 14px; padding-bottom: 14px;
+  }
+  .brand { font-weight: 700; color: var(--ink); text-decoration: none; font-size: 16px; }
+  .brand-sub { font-weight: 400; color: var(--muted); font-size: 14px; margin-left: 10px; }
+  .header-link { font-size: 15px; }
+  .tagline { font-family: var(--serif); color: var(--shu); font-weight: 700; letter-spacing: 0.08em; margin: 0 0 14px; font-size: 17px; }
+
+  /* hero */
+  .hero { padding: 64px 0 56px; }
+  .hero h1 {
+    font-family: var(--serif);
+    font-weight: 700;
+    color: var(--ink);
+    font-size: clamp(25px, 5vw, 50px);
+    line-height: 1.35;
+    letter-spacing: 0.04em;
+    margin: 0 0 20px;
+    max-width: 17em;
+  }
+  .hero h1 .nb { display: inline-block; }
+  .hero .lead { max-width: 36em; margin: 0 0 28px; font-size: 18px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 48px; }
+  .button {
+    display: inline-block;
+    padding: 12px 22px;
+    font-weight: 700;
+    font-size: 16px;
+    text-decoration: none;
+    border: 2px solid var(--ink);
+    border-radius: 2px;
+  }
+  .button.primary { background: var(--ink); color: #fff; }
+  .button.secondary { background: transparent; color: var(--ink); }
+
+  /* the transformation: slip -> ledger */
+  .transfer {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) auto minmax(0, 7fr);
+    gap: 20px;
+    align-items: center;
+  }
+  .slip {
+    background: #fff;
+    border: 1px solid var(--rule-strong);
+    padding: 18px 20px;
+    font-size: 15px;
+    line-height: 1.75;
+  }
+  .slip .meta { border-bottom: 1px dashed var(--rule-strong); padding-bottom: 8px; margin-bottom: 10px; color: var(--muted); }
+  .slip .meta b { color: var(--text); font-weight: 700; }
+  .slip p { margin: 0; }
+  .slip mark { background: var(--flag); color: inherit; padding: 0 2px; }
+  .arrow { color: var(--ink); font-size: 14px; text-align: center; font-weight: 700; }
+  .arrow svg { display: block; margin: 0 auto 4px; }
+  .ledger-wrap { overflow-x: auto; }
+  table.ledger {
+    border-collapse: collapse;
+    width: 100%;
+    min-width: 520px;
+    background: #fff;
+    font-family: var(--mono);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .ledger th, .ledger td { border: 1px solid var(--rule-strong); padding: 8px 10px; text-align: left; white-space: nowrap; }
+  .ledger thead th { background: #E8EEF3; color: var(--ink); font-weight: 700; }
+  .ledger .col-letter th { background: #F0F3F6; color: var(--muted); font-weight: 400; font-size: 12px; text-align: center; padding: 3px; }
+  .ledger td.num { text-align: right; }
+  .ledger tr.flagged td { background: var(--flag); }
+  .ledger td.status { position: relative; min-width: 92px; }
+  .stamp {
+    display: inline-block;
+    font-family: var(--serif);
+    font-weight: 700;
+    color: var(--shu);
+    border: 2px solid var(--shu);
+    border-radius: 4px;
+    padding: 1px 7px;
+    transform: rotate(-6deg);
+    letter-spacing: 0.08em;
+    background: rgba(255,255,255,0.5);
+  }
+  .ok { color: var(--ok); font-weight: 700; }
+  .transfer-note { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
+  .transfer-note .stamp-inline { color: var(--shu); font-weight: 700; }
+
+  /* sections: heading in a left column on wide screens */
+  .section { border-top: 1px solid var(--rule-strong); padding: 48px 0; }
+  .section .wrap { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; }
+  .section h2 {
+    font-family: var(--serif);
+    color: var(--ink);
+    font-size: 24px;
+    line-height: 1.5;
+    margin: 0;
+    letter-spacing: 0.06em;
+  }
+  .body { max-width: 680px; }
+  .body > p:first-child { margin-top: 0; }
+  .body p { margin: 0 0 16px; }
+  .body ul { margin: 0 0 16px; padding-left: 1.3em; }
+  .body li { margin-bottom: 6px; }
+
+  ol.steps { list-style: none; counter-reset: step; margin: 0 0 20px; padding: 0; }
+  ol.steps > li {
+    counter-increment: step;
+    position: relative;
+    padding: 0 0 18px 52px;
+    margin: 0;
+  }
+  ol.steps > li::before {
+    content: counter(step);
+    position: absolute; left: 0; top: 2px;
+    width: 34px; height: 34px;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+    display: grid; place-items: center;
+    font-family: var(--serif); font-weight: 700; color: var(--ink);
+    line-height: 1;
+  }
+  ol.steps > li:not(:last-child)::after {
+    content: ""; position: absolute; left: 17px; top: 40px; bottom: 4px;
+    border-left: 1px solid var(--rule-strong);
+  }
+  ol.steps b { color: var(--ink); }
+
+  dl.points { margin: 0; }
+  dl.points dt { font-weight: 700; color: var(--ink); margin-top: 18px; }
+  dl.points dt:first-child { margin-top: 0; }
+  dl.points dd { margin: 4px 0 0; }
+
+  table.plain { border-collapse: collapse; width: 100%; margin: 0 0 16px; font-size: 15px; line-height: 1.6; background: #fff; }
+  .plain th, .plain td { border: 1px solid var(--rule-strong); padding: 10px 12px; text-align: left; vertical-align: top; }
+  .plain thead th { background: #E8EEF3; color: var(--ink); }
+  .plain th.plan { min-width: 8.5em; }
+  .plain td.price { font-family: var(--mono); white-space: nowrap; font-weight: 700; }
+  .mark-yes { color: var(--ok); font-weight: 700; white-space: nowrap; }
+  .mark-no { color: var(--muted); white-space: nowrap; }
+  .mark-flag { color: var(--shu); font-weight: 700; white-space: nowrap; }
+  .note { font-size: 15px; color: var(--muted); }
+
+  .video { position: relative; display: block; aspect-ratio: 16 / 9; background: var(--ink); border: 1px solid var(--rule-strong); margin: 8px 0 16px; overflow: hidden; text-decoration: none; }
+  .video img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.85; }
+  .video .play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 8px; background: #fff; color: var(--ink); font-weight: 700; font-size: 15px; padding: 12px 18px; border-radius: 2px; white-space: nowrap; }
+  .video:hover .play, .video:focus-visible .play { background: var(--ink); color: #fff; }
+  .video:focus-visible { outline: 3px solid var(--shu); outline-offset: 3px; }
+
+  details { border-bottom: 1px solid var(--rule); padding: 12px 0; }
+  details:first-of-type { border-top: 1px solid var(--rule); }
+  summary { cursor: pointer; font-weight: 700; color: var(--ink); }
+  details p { margin: 8px 0 0; }
+
+  .contact-box { background: #fff; border: 1px solid var(--rule-strong); padding: 24px; }
+  .contact-box .address { font-family: var(--mono); font-size: 16px; word-break: break-all; margin: 4px 0 18px; }
+
+  .site-footer { border-top: 1px solid var(--rule-strong); padding: 28px 0 40px; font-size: 14px; color: var(--muted); }
+  .site-footer p { margin: 0; }
+
+  @media (max-width: 820px) {
+    .transfer { grid-template-columns: 1fr; }
+    .arrow svg { transform: rotate(90deg); }
+    .section .wrap { grid-template-columns: 1fr; gap: 16px; }
+    .hero { padding-top: 40px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="#">CoCheck<span class="brand-sub">受注メール自動転記</span></a>
+    <a class="header-link" href="#contact">お問い合わせ</a>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <p class="tagline">AIが下書き、人が確認。</p>
+      <h1><span class="nb">メールで届いた注文を、</span><span class="nb">自動でスプレッドシートへ。</span></h1>
+      <p class="lead">Gmailに届く注文メールを読み取り、Googleスプレッドシートに自動で転記します。読み取れない項目や判断が難しい内容は推測せず、「要確認」として担当者様にお知らせします。</p>
+      <div class="actions">
+        <a class="button primary" href="#contact">無料で相談する</a>
+        <a class="button secondary" href="#demo">デモ動画を見る</a>
+      </div>
+
+      <div class="transfer" aria-label="注文メールがスプレッドシートに転記される例">
+        <div class="slip">
+          <div class="meta">
+            <div>差出人：<b>株式会社サンプル商事　購買部</b></div>
+            <div>件名：<b>発注のお願い</b></div>
+          </div>
+          <p>いつもお世話になっております。<br>下記の通り発注いたします。</p>
+          <p>品名：ダンボール 60サイズ<br>数量：300枚<br>納期：<mark>来週中でお願いします</mark></p>
+        </div>
+
+        <div class="arrow" aria-hidden="true">
+          <svg width="44" height="24" viewBox="0 0 44 24" fill="none"><path d="M2 12h36m0 0l-9-8m9 8l-9 8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          自動で転記
+        </div>
+
+        <div class="ledger-wrap">
+          <table class="ledger">
+            <thead>
+              <tr class="col-letter"><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th>F</th></tr>
+              <tr><th>受信日</th><th>会社名</th><th>品名</th><th>数量</th><th>納期</th><th>状態</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>12/21</td><td>サンプル資材</td><td>緩衝材 ロール</td><td class="num">20</td><td>12/26</td><td class="status"><span class="ok">登録済み</span></td></tr>
+              <tr class="flagged"><td>12/21</td><td>サンプル商事</td><td>ダンボール 60</td><td class="num">300</td><td></td><td class="status"><span class="stamp">要確認</span></td></tr>
+            </tbody>
+          </table>
+          <p class="transfer-note">「来週中」では日付が決まらないため、納期は空欄のまま<span class="stamp-inline">要確認</span>とし、理由を添えてお知らせします。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <h2>こんなお悩みに</h2>
+      <div class="body">
+        <p>メールで届く注文を、毎日ExcelやGoogleスプレッドシートに手で打ち直している会社のためのサービスです。食品・包装資材・部品などの卸売業で、注文メールが1日におおむね15件以上ある受注業務を想定しています。</p>
+        <ul>
+          <li>注文メールを1通ずつ開いて、会社名・商品・数量・納期を転記している</li>
+          <li>数量や納期の打ち間違い、注文の見落としが心配</li>
+          <li>同じ注文の二重登録や、変更依頼への気づき遅れがある</li>
+          <li>担当者が休むと、注文の処理が止まってしまう</li>
+        </ul>
+        <p>今の注文方法は変えずに、取引先にも新しい操作をお願いする必要はありません。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="demo">
+    <div class="wrap">
+      <h2>しくみ</h2>
+      <div class="body">
+        <p>約10分ごとにGmailを確認し、注文を1商品1行でスプレッドシートに登録します。</p>
+        <ol class="steps">
+          <li><b>メールを読む</b><br>会社名・注文番号・商品名・数量・納期を読み取ります。日本語・英語、和暦や全角数字にも対応します。</li>
+          <li><b>シートに書く</b><br>商品マスタと照合し、商品コード・単価・金額も入力します。</li>
+          <li><b>迷ったら人に知らせる</b><br>数量がない、日付があいまい、注文番号の重複、変更・キャンセルの依頼などは「要確認」にし、理由を添えてメールでお知らせします。</li>
+        </ol>
+        <a class="video" href="https://youtu.be/w7d6C7DBz3E" target="_blank" rel="noopener">
+          <img src="https://i.ytimg.com/vi/w7d6C7DBz3E/hqdefault.jpg" alt="" loading="lazy" onerror="this.remove()">
+          <span class="play"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>デモ動画を再生（YouTube・1分39秒）</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <h2>安心できる理由</h2>
+      <div class="body">
+        <dl class="points">
+          <dt>推測しません</dt>
+          <dd>書かれていない情報を補ったり、あいまいな注文を勝手に判断したりしません。迷ったら必ず「要確認」にします。注文の変更・キャンセルも自動では書き換えません。</dd>
+          <dt>御社のGoogleアカウントの中だけで動きます</dt>
+          <dd>外部のサーバーは使いません。注文データは御社のスプレッドシートにだけ保存され、私がお預かりすることはありません。</dd>
+          <dt>メールを削除しません</dt>
+          <dd>メールを完全に削除する権限を持たず、ツールがメールを削除したり、ゴミ箱に移したりすることもありません。権限は、注文メールの閲覧・ラベル付けと、お知らせメールの送信に使います。</dd>
+          <dt>AIは初期設定でオフです</dt>
+          <dd>標準ではメールを外部のAIサービスへ送信しません。AI読み取りを使う場合は、送信先と送信される内容を事前にご説明し、同意をいただいてから有効にします。</dd>
+          <dt>中身を確認できます</dt>
+          <dd>プログラムは<a href="https://github.com/krishna12572/order-email-to-sheets">GitHub</a>で公開しています。65件の自動テストを備え、架空の注文メール104通での開発時テストでは誤登録は0件でした。実際の導入前には、御社のメールで事前検証を行います。</dd>
+          <dt>いつでも止められます</dt>
+          <dd>Googleアカウントの設定から、ツールのアクセスをいつでも取り消せます。</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <h2>対応範囲</h2>
+      <div class="body">
+        <table class="plain">
+          <thead><tr><th>項目</th><th>対応</th></tr></thead>
+          <tbody>
+            <tr><td>Gmail・Google Workspaceで受け取る注文メール</td><td><span class="mark-yes">対応</span></td></tr>
+            <tr><td>メール本文に書かれた注文</td><td><span class="mark-yes">対応</span></td></tr>
+            <tr><td>PDFの注文書</td><td><span class="mark-yes">オプション</span>（AI読み取りを有効にした場合）</td></tr>
+            <tr><td>注文の変更・キャンセル</td><td><span class="mark-flag">要確認でお知らせ</span>（自動では書き換えません）</td></tr>
+            <tr><td>Excelの注文書の添付</td><td><span class="mark-no">現在未対応</span></td></tr>
+            <tr><td>Outlookで受け取るメール</td><td><span class="mark-no">現在未対応</span></td></tr>
+            <tr><td>FAX・手書きの注文書</td><td><span class="mark-no">現在未対応</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <h2>料金</h2>
+      <div class="body">
+        <p>注文件数による従量課金はありません。注文が増えても料金は変わりません。先着3社は、試験導入価格でお受けします。</p>
+        <table class="plain">
+          <thead><tr><th class="plan">プラン</th><th>料金（税込）</th><th>内容</th></tr></thead>
+          <tbody>
+            <tr><td>試験導入（先着3社）</td><td class="price">24,800円</td><td>1回のみ。Gmailアカウント1つ、スプレッドシート1つ、注文メールの形式3つまで。読み取りの調整、商品マスタの登録、導入作業と使い方の説明、1か月間の不具合修正</td></tr>
+            <tr><td>通常導入</td><td class="price">49,800円</td><td>1回のみ。試験導入と同じ内容</td></tr>
+            <tr><td>保守（任意）</td><td class="price">5,500円／月</td><td>不具合の修正、月2件までの小さな調整、メールでのお問い合わせ（2営業日以内に返信）</td></tr>
+          </tbody>
+        </table>
+        <p class="note">新しいメール形式や機能の追加は、内容に応じて別途お見積もりします。AI読み取りを使う場合、AIサービスの利用料は御社から直接お支払いいただきます。</p>
+        <p>導入前に「何をもって成功とするか」を数字で一緒に決め、1か月の調整期間を経ても満たせない場合は、導入費用を全額お返しします。詳しい条件は、お申し込みの際に書面でお渡しします。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <h2>導入の流れ</h2>
+      <div class="body">
+        <p>ご相談から利用開始まで、通常2〜3週間です。</p>
+        <ol class="steps">
+          <li><b>15分のオンライン相談（無料）</b><br>現在の受注作業と、よく届く注文メールの形を伺います。</li>
+          <li><b>事前検証（無料）</b><br>まずはメールをお預かりせず、デモからご覧いただけます。検証は、代表的なメール5〜10通（取引先名などは伏せて構いません）、または御社のGoogleアカウント内での試験運用で行い、効果を数字でご報告します。</li>
+          <li><b>結果のご報告と合意</b><br>対象範囲と返金の基準を決め、お申し込みいただきます。</li>
+          <li><b>導入（オンラインで約30分）</b><br>御社のGoogleアカウントにツールを入れ、使い方をご説明します。途中で表示されるGoogleの確認画面についても、その場でご案内します。</li>
+          <li><b>1か月の調整期間</b><br>実際の注文で動作を確認し、必要な修正を行います。</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <h2>よくある質問</h2>
+      <div class="body">
+        <details>
+          <summary>取引先に何かお願いする必要はありますか？</summary>
+          <p>ありません。取引先はこれまで通りメールで注文を送るだけです。</p>
+        </details>
+        <details>
+          <summary>読み取りを間違えることはありますか？</summary>
+          <p>判断に迷う内容は自動で登録せず「要確認」にする設計です。最終的な受注内容の確認・確定は、御社で行っていただきます。</p>
+        </details>
+        <details>
+          <summary>「このアプリは確認されていません」と表示されるのはなぜですか？</summary>
+          <p>Googleのアプリ審査を受けていない、御社専用のツールのため表示されるものです。導入時に手順をご案内します。</p>
+        </details>
+        <details>
+          <summary>使うのをやめたいときは？</summary>
+          <p>Googleアカウントの設定から、ツールのアクセスを取り消すだけで止まります。スプレッドシートのデータはそのまま御社に残ります。</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="contact">
+    <div class="wrap">
+      <h2>お問い合わせ</h2>
+      <div class="body">
+        <div class="contact-box">
+          <p>15分の無料相談や、デモのご希望はメールでお気軽にどうぞ。</p>
+          <p class="address">krishnapandeyofficial2026@gmail.com</p>
+          <a class="button primary" href="mailto:krishnapandeyofficial2026@gmail.com?subject=%E5%8F%97%E6%B3%A8%E3%83%A1%E3%83%BC%E3%83%AB%E8%87%AA%E5%8B%95%E8%BB%A2%E8%A8%98%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6%EF%BC%88%E3%81%94%E7%9B%B8%E8%AB%87%EF%BC%89">メールで相談する</a>
+        </div>
+        <p style="margin-top:24px">CoCheckの開発・運営：パンデ クリシュナ（Krishna Pandey）。日本生まれ・日本育ちで、日本語・英語で対応します。東京の大学で情報工学を専攻し、データ基盤企業で長期インターンとして働くエンジニアです。</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>CoCheck（受注メール自動化サービス）　東京都江東区　© 2026 Krishna Pandey</p>
+  </div>
+</footer>
+
+</body>
+</html>
